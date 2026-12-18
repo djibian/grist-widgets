@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistant Structures — tableau de bord expérimental</title>
+  <link rel="stylesheet" href="../../shared/ui/tokens.css">
+  <link rel="stylesheet" href="../../shared/ui/base.css">
+  <link rel="stylesheet" href="../../shared/ui/components.css">
+  <link rel="stylesheet" href="../../shared/ui/structure.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+</head>
+<body>
+  <main class="dashboard">
+    <header>
+      <h1>Assistant Structures</h1>
+      <p class="notice">Prévisualisation en lecture seule · aucune modification de Grist</p>
+    </header>
+    <p id="connection" role="status" aria-live="polite">Connexion à Grist…</p>
+    <section id="list-view" aria-label="Structures">
+      <div class="controls">
+        <label>Rechercher une structure
+          <input id="query" type="search" placeholder="Nom, adresse, immatriculation…" disabled>
+        </label>
+        <label>Afficher
+          <select id="filter" disabled>
+            <option value="work">À traiter / recherche libre</option>
+            <option value="all">Toutes les fiches ordinaires</option>
+            <option value="pending">À vérifier</option>
+            <option value="serious">Rapprochements sérieux préliminaires</option>
+            <option value="gps">GPS à contrôler</option>
+            <option value="fusion">Fusions en cours visibles</option>
+            <option value="refused">Refusées</option>
+          </select>
+        </label>
+      </div>
+      <p id="scope" class="notice" hidden></p>
+      <p id="count" role="status" aria-live="polite"></p>
+      <ul class="structures" id="results"></ul>
+    </section>
+    <section id="detail-view" aria-label="Fiche de structure" hidden>
+      <button type="button" class="gw-button gw-button--secondary" id="back">Retour aux structures</button>
+      <h2 id="detail-name" tabindex="-1"></h2>
+      <p id="detail-address"></p>
+      <dl id="detail-fields"></dl>
+      <section>
+        <h3>Rapprochements dans les fiches visibles</h3>
+        <p class="notice">Indices préliminaires, jamais une décision d’identité. Le répertoire complet n’est pas garanti.</p>
+        <ul class="structures" id="matches"></ul>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="dashboard-app.js"></script>
+</body>
+</html>

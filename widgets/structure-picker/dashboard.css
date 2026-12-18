@@ -1,0 +1,73 @@
+.dashboard {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: clamp(12px, 3vw, 24px);
+}
+.notice { color: var(--gw-color-text-muted); margin-bottom: 12px; }
+#connection:not(:empty), #scope:not(:empty) {
+  padding: 10px 12px;
+  background: var(--gw-color-info-soft);
+  border: 1px solid var(--gw-color-info-border);
+  border-radius: var(--gw-radius-sm);
+}
+#connection:empty { display: none; }
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--gw-space-3);
+  margin-bottom: var(--gw-space-4);
+}
+.controls label { display: grid; gap: 5px; font-weight: 650; }
+.controls input, .controls select {
+  min-height: 40px;
+  width: 100%;
+  border: 1px solid var(--gw-color-border);
+  border-radius: var(--gw-radius-sm);
+  padding: 8px 10px;
+  background: var(--gw-color-surface);
+  color: var(--gw-color-text);
+}
+.structures { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.structure-card {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  background: var(--gw-color-surface);
+  border: 1px solid var(--gw-color-border);
+  border-radius: var(--gw-radius-md);
+  padding: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.structure-card:hover { border-color: var(--gw-color-primary); }
+.structure-name { font-weight: 700; font-size: .95rem; }
+.structure-address { color: var(--gw-color-text-muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.tag {
+  display: inline-block;
+  background: var(--gw-color-surface-subtle);
+  border: 1px solid var(--gw-color-border);
+  border-radius: var(--gw-radius-pill);
+  padding: 2px 8px;
+  font-size: var(--gw-font-size-sm);
+}
+.tag.warning { background: var(--gw-color-warning-soft); border-color: var(--gw-color-warning-border); }
+#detail-view { display: grid; gap: var(--gw-space-3); }
+#detail-view > button { justify-self: start; }
+#detail-view h2, #detail-view p { overflow-wrap: anywhere; }
+#detail-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 6px 12px;
+  background: var(--gw-color-surface);
+  padding: 14px;
+  border: 1px solid var(--gw-color-border);
+  border-radius: var(--gw-radius-md);
+  margin: 0;
+}
+#detail-fields dt { font-weight: 650; }
+#detail-fields dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .controls, #detail-fields { grid-template-columns: minmax(0, 1fr); }
+}
