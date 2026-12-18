@@ -113,7 +113,10 @@ test("fresh exact public responses survive API failures; expiry, tampering and i
   assert.equal(await readOfficialSnapshot(request, { fetchImpl, now }), null);
 });
 
-test("the requested difficult cases now expose checked physical coordinates and their legal identity, with no row ID routing", async () => {
+test("the requested difficult cases now expose checked physical coordinates and their legal identity, with no row ID routing", async (t) => {
+  // Replaying the November captures is independent of the current date.
+  // Runtime snapshot expiry remains covered by the dedicated expiry test.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 5) });
   for (const id of [10, 11, 14, 15, 16, 19, 20, 25]) {
     const row = rows.find((r) => r.id === id);
     const result = await replay({ ...row, id: 9000 + id });
