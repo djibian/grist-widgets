@@ -34,7 +34,7 @@ export function createDraft(entry) {
 
 export function editDraft(draft, field, value, origin = "human") {
   if (!draft || !draft.fields.includes(field) || typeof value !== "string") return draft;
-  if (!["human", "geoplateforme"].includes(origin)) return draft;
+  if (!["human", "geoplateforme", "annuaire"].includes(origin)) return draft;
   return { ...draft, values: { ...draft.values, [field]: value }, origins: { ...draft.origins, [field]: origin } };
 }
 

@@ -1,5 +1,6 @@
 import { filterDashboard, makeDashboard } from "./dashboard-model.js";
 import { readAssistantContext } from "./dashboard-context.js";
+import { extractLocationFromAddress } from "./search.js";
 import { createInvestigator } from "./dashboard-investigation.js";
 import { DASHBOARD_COLUMNS, projectDashboardRecords } from "./dashboard-reader.js";
 import { TEXT_FIELDS, mayDraft, createDraft, editDraft, draftDirty, draftChanges,
@@ -10,7 +11,7 @@ const ui = Object.fromEntries([
   "connection", "scope", "query", "filter", "count", "results", "list-view",
   "detail-view", "back", "detail-name", "detail-address", "detail-fields", "matches",
   "start-draft", "draft-panel", "draft-fields", "draft-status", "discard-draft",
-  "investigate", "investigation-status", "investigation-results",
+  "investigate", "investigation-status", "investigation-results", "investigation-question", "expand-investigation",
 ].map(id => [id, el(id)]));
 
 const gpsLabels = {
@@ -26,10 +27,72 @@ let opened = null;
 let draft = null;
 const investigator = createInvestigator();
 let investigations = new Map();
+let searchHint = {};
+let activeQuestion = null;
+const dismissedQuestions = new Set();
+
+function clearQuestion() {
+  activeQuestion = null;
+  ui["investigation-question"].hidden = true;
+  ui["investigation-question"].replaceChildren();
+}
+
+function showQuestion(question) {
+  clearQuestion();
+  if (!question || dismissedQuestions.has(question.key)) return;
+  activeQuestion = question;
+  const panel = ui["investigation-question"];
+  const controls = [];
+  const answer = hint => {
+    if (!draft || activeQuestion !== question) return;
+    dismissedQuestions.add(question.key);
+    clearQuestion();
+    investigate(false, { hint: { ...searchHint, ...hint } });
+  };
+  function button(label, action) {
+    const element = node("button", label, "gw-button gw-button--secondary");
+    element.type = "button";
+    element.addEventListener("click", action);
+    return element;
+  }
+  if (question.kind === "identifier") {
+    controls.push(button("Rechercher par nom (sans modifier la fiche)", () => answer({ ignoreIdentifier: true })));
+  } else {
+    for (const option of question.options) controls.push(button(option.label, () => answer({ postal: option.postal })));
+    const label = node("label", "Autre code postal");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "numeric";
+    input.maxLength = 5;
+    const message = node("p", "", "notice");
+    label.append(input);
+    controls.push(label, button("Préciser la recherche", () => {
+      const postal = input.value.trim();
+      const original = extractLocationFromAddress(draft?.values?.address).codePostal;
+      if (!/^\d{5}$/.test(postal) || postal === original || postal === searchHint.postal) {
+        message.textContent = "Indiquez un autre code postal de cinq chiffres.";
+        return;
+      }
+      answer({ postal });
+    }), message);
+  }
+  controls.push(button("Je ne sais pas", () => {
+    if (activeQuestion !== question) return;
+    dismissedQuestions.add(question.key);
+    clearQuestion();
+  }));
+  panel.replaceChildren(node("p", question.text), ...controls);
+  panel.hidden = false;
+}
+
 
 function clearInvestigations(message = "", clearCache = false) {
   investigator.cancel({ clearCache });
   investigations = new Map();
+  searchHint = {};
+  clearQuestion();
+  if (clearCache) dismissedQuestions.clear();
+  ui["expand-investigation"].hidden = true;
   ui["investigation-results"].replaceChildren();
   ui["investigation-status"].textContent = message;
   ui.investigate.disabled = false;
@@ -51,6 +114,7 @@ function changeDraft(field, value, origin = "human") {
     renderDraftState(latest);
     renderMatches(latest);
   }
+  if (field === "legalName") renderInvestigations();
 }
 
 function renderInvestigations() {
@@ -62,7 +126,13 @@ function renderInvestigations() {
     else if (result.state !== "ok") section.append(node("p", result.state === "timeout" ?
       "Délai dépassé. La correction manuelle reste disponible." : "Source momentanément indisponible."));
     else {
-      if (!result.items.length) section.append(node("p", "Aucun résultat dans cette recherche limitée."));
+      if (source === "annuaire") {
+        const labels = { postal: "code postal", department: "département", local: "départements préférés", national: "France entière", identifier: "immatriculation" };
+        if (result.phases?.length) section.append(node("p", "Recherches effectuées : " + result.phases.map(phase => labels[phase]).join(" → ") + ".", "notice"));
+        if (result.expanding) section.append(node("p", "Élargissement en cours…"));
+        if (result.partial) section.append(node("p", "Recherche complémentaire indisponible ; les premières pistes sont conservées.", "notice"));
+      }
+      if (!result.items.length && !result.expanding) section.append(node("p", "Aucun résultat dans cette recherche limitée."));
       for (const item of result.items) {
         const card = node("div", "", "observation");
         if (source === "geocode") {
@@ -81,6 +151,25 @@ function renderInvestigations() {
           card.append(node("strong", item.name || item.legalName || "Établissement"),
             node("p", item.address || "Adresse non publiée"), node("p", "SIRET : " + item.siret),
             node("p", "Raison sociale : " + (item.legalName || "Non publiée")));
+          if (item.address) {
+            const proposals = [
+              ["legalName", "raison sociale", item.legalName],
+              ["identifier", "SIRET", item.siret.replace(/^(\d{3})(\d{3})(\d{3})(\d{5})$/, "$1 $2 $3 $4")],
+            ];
+            for (const [field, label, value] of proposals) {
+              if (!value || !draft?.fields.includes(field) || value === draft.values[field]) continue;
+              const old = draft.values[field];
+              card.append(node("p", "Actuel — " + label + " : " + (old || "non renseigné"), "notice"));
+              const button = node("button", "Lieu vérifié : retenir " + (field === "identifier" ? "ce SIRET" : "cette raison sociale"), "gw-button gw-button--secondary");
+              button.type = "button";
+              button.addEventListener("click", () => {
+                if (investigations.get(source) !== result || !draft || draft.values[field] !== old) return;
+                changeDraft(field, value, "annuaire");
+                [...ui["draft-fields"].querySelectorAll("input")].find(input => input.dataset.field === field)?.focus();
+              });
+              card.append(button);
+            }
+          }
         }
         section.append(card);
       }
@@ -90,14 +179,17 @@ function renderInvestigations() {
   ui["investigation-results"].replaceChildren(...panels);
 }
 
-function investigate(refresh = false) {
+function investigate(refresh = false, { hint = searchHint, forceNational = false } = {}) {
   const entry = currentEntry();
   if (!draft || !entry || draftConflict(draft, entry)) {
     clearInvestigations("La fiche a changé : réexaminez le brouillon avant une nouvelle recherche.");
     return;
   }
+  searchHint = { ...hint };
   investigator.run(draft, event => {
     if (event.type === "start") {
+      clearQuestion();
+      ui["expand-investigation"].hidden = true;
       investigations = new Map(event.sources.map(source => [source, { state: "pending" }]));
       ui.investigate.disabled = event.sources.length > 0;
       ui["investigation-status"].textContent = event.sources.length ?
@@ -108,9 +200,13 @@ function investigate(refresh = false) {
       renderInvestigations();
     } else {
       ui.investigate.disabled = false;
-      if (investigations.size) ui["investigation-status"].textContent = "Recherche terminée. Vérifiez le lieu avant de retenir une information.";
+      if (investigations.size) ui["investigation-status"].textContent = "Recherche terminée. Vérifiez le lieu avant de retenir une information." +
+        (searchHint.postal ? " Recherche orientée vers le code postal " + searchHint.postal + "." : "") +
+        (searchHint.ignoreIdentifier ? " Recherche par nom, sans modification de l’immatriculation saisie." : "");
+      ui["expand-investigation"].hidden = !investigations.get("annuaire")?.canExpand;
+      showQuestion(event.question);
     }
-  }, { refresh });
+  }, { refresh, hint: searchHint, forceNational });
 }
 
 
@@ -215,6 +311,7 @@ function renderDraftState(entry) {
   const parts = [changes.length ? changes.length + (changes.length === 1 ? " champ modifié" : " champs modifiés") : "Aucune modification."];
   if (changes.some(change => change.field === "address")) parts.push("Adresse modifiée : la localisation devra être réexaminée.");
   if (changes.some(change => change.origin === "geoplateforme")) parts.push("Adresse retenue d’après la Géoplateforme.");
+  if (changes.some(change => change.origin === "annuaire")) parts.push("Renseignement juridique retenu d’après l’Annuaire des Entreprises.");
   if (draftConflict(draft, entry)) parts.push("La fiche a changé depuis l’ouverture. Brouillon conservé, à réexaminer avant toute opération.");
   ui["draft-status"].textContent = parts.join(" ");
 }
@@ -348,6 +445,7 @@ ui.back.addEventListener("click", () => goBack());
 ui["start-draft"].addEventListener("click", startDraft);
 ui["discard-draft"].addEventListener("click", discardDraft);
 ui.investigate.addEventListener("click", () => investigate(true));
+ui["expand-investigation"].addEventListener("click", () => investigate(false, { forceNational: true }));
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", event => {

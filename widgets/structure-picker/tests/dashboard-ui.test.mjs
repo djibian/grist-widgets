@@ -166,6 +166,59 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     assert.equal(buttons().length, 0);
     assert.match(get("scope").textContent, /classe personnelle non déterminée/);
 
+    // Multiple plausible sites in distinct postal codes produce an optional
+    // question; the answer refines only the search, not the Grist projection.
+    globalThis.fetch = async url => {
+      requests.push(String(url));
+      const postal = new URL(url).searchParams.get("code_postal");
+      const sites = [
+        { siret: "12345678900012", adresse: "12 rue A 44000 Nantes", code_postal: "44000", libelle_commune: "Nantes", nom_commercial: "Atelier Boréal", etat_administratif: "A" },
+        { siret: "12345678900013", adresse: "12 rue B 85000 La Roche-sur-Yon", code_postal: "85000", libelle_commune: "La Roche-sur-Yon", nom_commercial: "Atelier Boréal", etat_administratif: "A" },
+      ].filter(site => !postal || site.code_postal === postal);
+      return { ok: true, json: async () => ({ results: [{ siren: "123456789", nom_raison_sociale: "Société Boréal", matching_etablissements: sites }] }) };
+    };
+    const waitFor = async predicate => {
+      const stop = Date.now() + 5000;
+      while (!predicate() && Date.now() < stop) await new Promise(resolve => setTimeout(resolve, 20));
+      assert(predicate());
+    };
+    const evidenceRecord = { ...base, id: 8, name: "Atelier Boréal", address: "", reg: "", legal: "" };
+    const evidenceMappings = { ...mappings, Numero_d_immatriculation: "reg", Raison_sociale: "legal" };
+    get("filter").value = "all";
+    callback([evidenceRecord], evidenceMappings);
+    buttons()[0].events.click();
+    get("start-draft").events.click();
+    await waitFor(() => !get("investigation-question").hidden);
+    const choice85000 = get("investigation-question").querySelectorAll("button").find(button => button.textContent.startsWith("85000"));
+    assert(choice85000);
+    choice85000.events.click();
+    await waitFor(() => requests.some(url => new URL(url).searchParams.get("code_postal") === "85000") && !get("investigate").disabled);
+    assert.equal(get("investigation-question").hidden, true);
+    assert.equal(get("draft-fields").querySelectorAll("input").find(field => field.dataset.field === "address").value, "");
+    const legal = get("investigation-results").querySelectorAll("button").find(button => button.textContent.includes("raison sociale"));
+    assert(legal);
+    legal.events.click();
+    assert.equal(get("draft-fields").querySelectorAll("input").find(field => field.dataset.field === "legalName").value, "Société Boréal");
+    const siret = get("investigation-results").querySelectorAll("button").find(button => button.textContent.includes("ce SIRET"));
+    assert(siret);
+    siret.events.click();
+    assert.equal(get("draft-fields").querySelectorAll("input").find(field => field.dataset.field === "identifier").value, "123 456 789 00013");
+    assert.equal(evidenceRecord.reg, "");
+    assert.equal(evidenceRecord.legal, "");
+    assert.match(get("draft-status").textContent, /Annuaire des Entreprises/);
+    get("back").events.click();
+    buttons()[0].events.click();
+    get("start-draft").events.click();
+    await waitFor(() => !get("investigation-question").hidden);
+    const beforeSkip = requests.length;
+    get("investigation-question").querySelectorAll("button").find(button => button.textContent === "Je ne sais pas").events.click();
+    assert.equal(get("investigation-question").hidden, true);
+    assert.equal(requests.length, beforeSkip);
+    get("investigate").events.click();
+    await waitFor(() => !get("investigate").disabled);
+    assert.equal(get("investigation-question").hidden, true);
+    get("back").events.click();
+
   } finally {
     delete globalThis.document;
     delete globalThis.grist;

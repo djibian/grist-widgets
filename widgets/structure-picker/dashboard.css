@@ -105,3 +105,13 @@
 }
 .observation p { margin: 4px 0; }
 .observation button { margin-top: 8px; }
+
+#investigation-question:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 12px; margin: 8px 0;
+  border: 1px solid var(--gw-color-info-border); border-radius: var(--gw-radius-sm);
+  background: var(--gw-color-info-soft); overflow-wrap: anywhere;
+}
+#investigation-question > p { flex: 1 0 100%; margin: 0; }
+#investigation-question label { display: grid; gap: 4px; }
+#investigation-question input { max-width: 10ch; padding: 6px; }
