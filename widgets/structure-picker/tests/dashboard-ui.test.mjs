@@ -33,6 +33,17 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
   get("filter").value = "work";
   get("detail-view").hidden = true;
   let callback, opts, ready, allowDiscard = false, prompts = 0;
+  const previousFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    requests.push(String(url));
+    if (String(url).startsWith("https://data.geopf.fr/")) {
+      return { ok: true, json: async () => ({ features: [
+        { geometry: { coordinates: [-1.55, 47.2] }, properties: { label: "13 rue des Lilas 44000 Nantes", score: .9 } },
+      ] }) };
+    }
+    return { ok: true, json: async () => ({ results: [] }) };
+  };
   globalThis.confirm = () => { prompts++; return allowDiscard; };
   globalThis.document = {
     getElementById: get,
@@ -55,6 +66,7 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
       { ...base, id: 4, status: "doublon" },
     ];
     callback(records, mappings);
+    assert.equal(requests.length, 0);
     const buttons = () => get("results").querySelectorAll("button");
     assert.equal(buttons().length, 2);
     assert.match(get("scope").textContent, /classe personnelle non déterminée/);
@@ -67,6 +79,14 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     assert.equal(document.activeElement, get("detail-name"));
     get("start-draft").events.click();
     assert.equal(get("draft-panel").hidden, false);
+    // Investigation begins with the draft, not on the list or read-only detail.
+    await new Promise(resolve => setImmediate(resolve));
+    assert(requests.some(url => url.startsWith("https://data.geopf.fr/")));
+    const choice = get("investigation-results").querySelectorAll("button")[0];
+    assert(choice);
+    choice.events.click();
+    assert.match(get("draft-status").textContent, /1 champ modifié/);
+    assert.equal(get("investigation-results").childElementCount, 0);
     const addr = get("draft-fields").querySelectorAll("input").find(field => field.dataset.field === "address");
     addr.value = "14 rue des Lilas 44000 Nantes";
     addr.events.input();
@@ -75,6 +95,7 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     // A refresh never overwrites the human's input.
     callback(records.map(r => r.id === 1 ? { ...r, address: "16 rue des Lilas 44000 Nantes" } : r), mappings);
     assert.equal(addr.value, "14 rue des Lilas 44000 Nantes");
+    assert.equal(get("investigation-results").childElementCount, 0);
     assert.match(get("draft-status").textContent, /fiche a changé/);
     get("back").events.click();
     assert.equal(prompts, 1);
@@ -113,6 +134,7 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     delete globalThis.document;
     delete globalThis.grist;
     delete globalThis.confirm;
+    globalThis.fetch = previousFetch;
   }
 });
 

@@ -1,4 +1,5 @@
 import { filterDashboard, makeDashboard } from "./dashboard-model.js";
+import { createInvestigator } from "./dashboard-investigation.js";
 import { DASHBOARD_COLUMNS, projectDashboardRecords } from "./dashboard-reader.js";
 import { TEXT_FIELDS, mayDraft, createDraft, editDraft, draftDirty, draftChanges,
   draftVisibilityLost, draftConflict, draftCandidate } from "./dashboard-draft.js";
@@ -8,6 +9,7 @@ const ui = Object.fromEntries([
   "connection", "scope", "query", "filter", "count", "results", "list-view",
   "detail-view", "back", "detail-name", "detail-address", "detail-fields", "matches",
   "start-draft", "draft-panel", "draft-fields", "draft-status", "discard-draft",
+  "investigate", "investigation-status", "investigation-results",
 ].map(id => [id, el(id)]));
 
 const gpsLabels = {
@@ -21,6 +23,95 @@ const stageLabels = { own: "Stage de ma classe", other: "Autre stage",
 let dashboard = null;
 let opened = null;
 let draft = null;
+const investigator = createInvestigator();
+let investigations = new Map();
+
+function clearInvestigations(message = "", clearCache = false) {
+  investigator.cancel({ clearCache });
+  investigations = new Map();
+  ui["investigation-results"].replaceChildren();
+  ui["investigation-status"].textContent = message;
+  ui.investigate.disabled = false;
+}
+
+function changeDraft(field, value, origin = "human") {
+  if (!draft || draft.values[field] === value) return;
+  draft = editDraft(draft, field, value, origin);
+  if (["name", "address", "identifier"].includes(field)) {
+    clearInvestigations("Données de recherche modifiées. Relancez la recherche si nécessaire.");
+  }
+  for (const input of ui["draft-fields"].querySelectorAll("input")) {
+    if (input.dataset.field !== field) continue;
+    input.value = draft.values[field];
+    input.dataset.changed = String(draft.values[field] !== draft.base[field]);
+  }
+  const latest = currentEntry();
+  if (latest) {
+    renderDraftState(latest);
+    renderMatches(latest);
+  }
+}
+
+function renderInvestigations() {
+  const sources = [...investigations.entries()];
+  const panels = sources.map(([source, result]) => {
+    const section = node("section", "", "investigation-source");
+    section.append(node("h4", source === "geocode" ? "Géoplateforme · adresses" : "Annuaire des Entreprises · établissements"));
+    if (result.state === "pending") section.append(node("p", "Recherche en cours…"));
+    else if (result.state !== "ok") section.append(node("p", result.state === "timeout" ?
+      "Délai dépassé. La correction manuelle reste disponible." : "Source momentanément indisponible."));
+    else {
+      if (!result.items.length) section.append(node("p", "Aucun résultat dans cette recherche limitée."));
+      for (const item of result.items) {
+        const card = node("div", "", "observation");
+        if (source === "geocode") {
+          card.append(node("strong", item.address), node("p", "Position proposée : " + item.latitude.toFixed(6) + ", " + item.longitude.toFixed(6)));
+          if (draft?.fields.includes("address") && item.address !== draft.values.address) {
+            const button = node("button", "Retenir cette adresse dans le brouillon", "gw-button gw-button--secondary");
+            button.type = "button";
+            button.addEventListener("click", () => {
+              if (investigations.get(source) !== result || !draft) return;
+              changeDraft("address", item.address, "geoplateforme");
+              [...ui["draft-fields"].querySelectorAll("input")].find(input => input.dataset.field === "address")?.focus();
+            });
+            card.append(button);
+          }
+        } else {
+          card.append(node("strong", item.name || item.legalName || "Établissement"),
+            node("p", item.address || "Adresse non publiée"), node("p", "SIRET : " + item.siret),
+            node("p", "Raison sociale : " + (item.legalName || "Non publiée")));
+        }
+        section.append(card);
+      }
+    }
+    return section;
+  });
+  ui["investigation-results"].replaceChildren(...panels);
+}
+
+function investigate(refresh = false) {
+  const entry = currentEntry();
+  if (!draft || !entry || draftConflict(draft, entry)) {
+    clearInvestigations("La fiche a changé : réexaminez le brouillon avant une nouvelle recherche.");
+    return;
+  }
+  investigator.run(draft, event => {
+    if (event.type === "start") {
+      investigations = new Map(event.sources.map(source => [source, { state: "pending" }]));
+      ui.investigate.disabled = event.sources.length > 0;
+      ui["investigation-status"].textContent = event.sources.length ?
+        "Recherche en cours ; vous pouvez continuer les corrections." : "Renseignez un nom ou une adresse exploitable.";
+      renderInvestigations();
+    } else if (event.type === "result") {
+      investigations.set(event.source, event);
+      renderInvestigations();
+    } else {
+      ui.investigate.disabled = false;
+      if (investigations.size) ui["investigation-status"].textContent = "Recherche terminée. Vérifiez le lieu avant de retenir une information.";
+    }
+  }, { refresh });
+}
+
 
 function node(tag, value, className = "") {
   const element = document.createElement(tag);
@@ -111,6 +202,7 @@ function mayDiscard() {
 
 function clearDraft() {
   draft = null;
+  clearInvestigations("", true);
   ui["draft-panel"].hidden = true;
   ui["draft-fields"].replaceChildren();
   ui["draft-status"].textContent = "";
@@ -121,6 +213,7 @@ function renderDraftState(entry) {
   const changes = draftChanges(draft);
   const parts = [changes.length ? changes.length + (changes.length === 1 ? " champ modifié" : " champs modifiés") : "Aucune modification."];
   if (changes.some(change => change.field === "address")) parts.push("Adresse modifiée : la localisation devra être réexaminée.");
+  if (changes.some(change => change.origin === "geoplateforme")) parts.push("Adresse retenue d’après la Géoplateforme.");
   if (draftConflict(draft, entry)) parts.push("La fiche a changé depuis l’ouverture. Brouillon conservé, à réexaminer avant toute opération.");
   ui["draft-status"].textContent = parts.join(" ");
 }
@@ -139,13 +232,7 @@ function startDraft() {
     input.value = draft.values[field];
     input.dataset.field = field;
     input.addEventListener("input", () => {
-      draft = editDraft(draft, field, input.value);
-      input.dataset.changed = String(draft.values[field] !== draft.base[field]);
-      const latest = currentEntry();
-      if (latest) {
-        renderDraftState(latest);
-        renderMatches(latest);
-      }
+      changeDraft(field, input.value);
     });
     wrapper.append(input);
     fields.push(wrapper);
@@ -155,6 +242,7 @@ function startDraft() {
   ui["start-draft"].hidden = true;
   renderDraftState(entry);
   ui["draft-fields"].querySelectorAll("input")[0]?.focus();
+  investigate();
 }
 
 function discardDraft() {
@@ -215,6 +303,7 @@ function renderSnapshot(records, mappings) {
   ui.query.disabled = ui.filter.disabled = false;
   const limits = ["Vue accessible uniquement : complétude du répertoire non établie."];
   if (!dashboard.stageEvidenceAvailable) limits.push("Rattachements aux stages non établis pour une partie des fiches ou colonne non associée.");
+  else if (dashboard.ownStageEvidenceAvailable) limits.push("Priorité aux stages de ma classe signalés par Grist, puis aux autres stages associés.");
   else limits.push("Priorité aux structures avec stage ; classe personnelle non déterminée.");
   if (!dashboard.confirmationAvailable) limits.push("La confirmation GPS native n’est pas intégralement disponible.");
   if (!dashboard.fusionAvailable || dashboard.unresolvedFusion) limits.push("L’état des fusions n’est pas intégralement observable.");
@@ -228,6 +317,7 @@ function renderSnapshot(records, mappings) {
         clearDraft();
         ui.connection.textContent = "Des champs ne sont plus accessibles ; le brouillon a été abandonné.";
       }
+      if (draft && draftConflict(draft, entry)) clearInvestigations("La fiche a changé : propositions précédentes écartées.", true);
       renderDetail(entry);
     } else {
       ui.connection.textContent = "Cette fiche n’est plus disponible dans la vue accessible.";
@@ -241,6 +331,7 @@ ui.filter.addEventListener("change", renderList);
 ui.back.addEventListener("click", () => goBack());
 ui["start-draft"].addEventListener("click", startDraft);
 ui["discard-draft"].addEventListener("click", discardDraft);
+ui.investigate.addEventListener("click", () => investigate(true));
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", event => {

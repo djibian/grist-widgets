@@ -104,6 +104,9 @@ function matchesFor(row, rows) {
 function stageState(row, scope) {
   const evidence = scope?.byStructure?.get(row.id);
   if (evidence === "own" || evidence === "other") return row.hasStages === false ? "unknown" : evidence;
+  // Positive-only native signal: other values (including censorship) do not
+  // establish a negative personal relation. Global presence must agree.
+  if (row.ownStage === true) return row.hasStages === true ? "own" : "unknown";
   // A native aggregate on this structure is independent of the filtered view.
   // It conveys presence, not the identity or class of a pupil or teacher.
   if (row.hasStages === true) return "associated";
@@ -175,6 +178,7 @@ export function makeDashboard(rows, { stageScope = null } = {}) {
     unresolvedFusion,
     // These flags describe visibility, not inferred permissions or counts.
     stageScopeKnown: stageScope?.complete === true,
+    ownStageEvidenceAvailable: rows.some(row => row.ownStage === true && row.hasStages === true),
     stageEvidenceAvailable: rows.length > 0 && rows.every(row => typeof row.hasStages === "boolean"),
     confirmationAvailable: rows.length > 0 && rows.every(row => typeof row.gpsConfirmed === "boolean"),
     fusionAvailable: rows.length > 0 && rows.every(row => row.fusionTarget === 0 || idIsValid(row.fusionTarget)),
@@ -194,6 +198,7 @@ export function filterDashboard(dashboard, { query = "", filter = "work" } = {})
       case "work": return tokens.length > 0 || entry.work;
       case "all": return true;
       case "pending": return row.status === STATUS.PENDING;
+      case "own-stages": return entry.stage === "own";
       case "with-stages": return ["own", "other", "associated"].includes(entry.stage);
       case "without-stages": return entry.stage === "none";
       case "gps": return row.status !== STATUS.REFUSED && entry.alerts.includes("gps");

@@ -95,3 +95,13 @@
 }
 .draft-fields input[data-changed="true"] { border-color: var(--gw-color-primary); }
 #draft-status { margin-top: 12px; }
+
+#investigation-panel { margin: 16px 0; border-top: 1px solid var(--gw-color-border); padding-top: 12px; }
+#investigation-results { display: grid; gap: 12px; margin-top: 8px; }
+.investigation-source { display: grid; gap: 8px; min-width: 0; }
+.observation {
+  border: 1px solid var(--gw-color-border); border-radius: var(--gw-radius-sm);
+  padding: 10px 12px; overflow-wrap: anywhere;
+}
+.observation p { margin: 4px 0; }
+.observation button { margin-top: 8px; }

@@ -28,6 +28,7 @@
             <option value="work">À traiter / recherche libre</option>
             <option value="all">Toutes les fiches ordinaires</option>
             <option value="pending">À vérifier</option>
+            <option value="own-stages">Stages de ma classe</option>
             <option value="with-stages">Avec stage associé</option>
             <option value="without-stages">Sans stage associé</option>
             <option value="serious">Rapprochements sérieux préliminaires</option>
@@ -52,6 +53,13 @@
         <p class="notice">Modifications temporaires, non enregistrables dans cette version.</p>
         <div id="draft-fields" class="draft-fields"></div>
         <p id="draft-status" role="status" aria-live="polite"></p>
+        <section id="investigation-panel" aria-label="Recherche publique">
+          <h3>Recherche publique</h3>
+          <p class="notice">Géoplateforme (adresse) et Annuaire des Entreprises (nom, commune ou immatriculation). Les résultats sont des pistes à examiner, pas des confirmations.</p>
+          <button type="button" id="investigate" class="gw-button gw-button--secondary">Rechercher à partir du brouillon</button>
+          <p id="investigation-status" role="status" aria-live="polite"></p>
+          <div id="investigation-results"></div>
+        </section>
         <button type="button" id="discard-draft" class="gw-button gw-button--secondary">Abandonner le brouillon</button>
       </section>
       <section>

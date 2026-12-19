@@ -101,7 +101,7 @@ test("projection does not carry unauthorized or irrelevant data and preserves un
   assert.deepEqual(projected, {
     id: 5, name: "Lieu", address: "", status: STATUS.VALIDATED, identifier: "", legalName: "",
     latitude: 47, longitude: undefined, gpsConfirmed: null, fusionTarget: null,
-    hasStages: null, phone: "", email: "", website: "", draftFields: ["name"],
+    hasStages: null, ownStage: null, phone: "", email: "", website: "", draftFields: ["name"],
   });
   assert.equal(gpsState(projected), "unknown");
   assert.equal(Object.hasOwn(projected, "secret"), false);
@@ -149,4 +149,22 @@ test("mapped native aggregate is strictly boolean; only expected typed fusion re
   assert(yes.draftFields.includes("phone"));
   assert(!no.draftFields.includes("phone"));
   assert(!unknown.draftFields.includes("phone"));
+});
+
+test("personal stage evidence is positive-only with global presence and survives partial visibility safely", () => {
+  const mappings = { Nom_usuel: "N", Adresse: "A", Statut: "S", A_des_stages: "H", Stage_de_ma_classe: "Stage_de_ma_classe" };
+  const names = ["Zèbre", "Abeille", "Bambou", "Chêne", "Dahlia", "Érable"];
+  const records = [[true, true], [true, ["C"]], [true, false], [false, true], [null, true], [true, 1]]
+    .map(([H, M], i) => ({ id: i + 1, N: names[i], A: "", S: "à vérifier", H, Stage_de_ma_classe: M }));
+  const rows = projectDashboardRecords(records, mappings);
+  assert.deepEqual(rows.map(row => row.ownStage), [true, null, null, true, true, null]);
+  const d = makeDashboard(rows);
+  assert.equal(d.entries[0].row.id, 1);
+  assert.deepEqual(ids(filterDashboard(d, { filter: "own-stages" })), [1]);
+  assert.equal(d.entries.find(entry => entry.row.id === 2).stage, "associated");
+  assert.equal(d.entries.find(entry => entry.row.id === 4).stage, "unknown");
+  assert.equal(d.entries.find(entry => entry.row.id === 5).stage, "unknown");
+  assert.equal(d.ownStageEvidenceAvailable, true);
+  assert.equal(makeDashboard(projectDashboardRecords(records, { ...mappings, Stage_de_ma_classe: undefined })).ownStageEvidenceAvailable, false);
+  assert.equal(makeDashboard(projectDashboardRecords(records.map(record => ({ ...record, Wrong: true })), { ...mappings, Stage_de_ma_classe: "Wrong" })).ownStageEvidenceAvailable, false);
 });

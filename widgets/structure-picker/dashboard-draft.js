@@ -28,18 +28,20 @@ export function createDraft(entry) {
     fields: keys,
     base: Object.fromEntries([...keys, ...comparisonKeys].map(key => [key, row[key]])),
     values: Object.fromEntries(keys.map(key => [key, row[key]])),
+    origins: {},
   };
 }
 
-export function editDraft(draft, field, value) {
+export function editDraft(draft, field, value, origin = "human") {
   if (!draft || !draft.fields.includes(field) || typeof value !== "string") return draft;
-  return { ...draft, values: { ...draft.values, [field]: value } };
+  if (!["human", "geoplateforme"].includes(origin)) return draft;
+  return { ...draft, values: { ...draft.values, [field]: value }, origins: { ...draft.origins, [field]: origin } };
 }
 
 export function draftChanges(draft) {
   if (!draft) return [];
   return draft.fields.filter(key => draft.values[key] !== draft.base[key]).map(key => ({
-    field: key, previous: draft.base[key], value: draft.values[key], origin: "human",
+    field: key, previous: draft.base[key], value: draft.values[key], origin: draft.origins?.[key] ?? "human",
   }));
 }
 
