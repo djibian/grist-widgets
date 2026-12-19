@@ -101,17 +101,20 @@ function matchesFor(row, rows) {
 // Do not use partial/filtered Grist views to claim absence of stages.
 // Positive, authorized scope evidence may be provided by a future reader.
 // "none" is only accepted alongside qualified completeness.
-function stageState(rowId, scope) {
-  const evidence = scope?.byStructure?.get(rowId);
-  if (evidence === "own") return "own";
-  if (evidence === "other") return "other";
+function stageState(row, scope) {
+  const evidence = scope?.byStructure?.get(row.id);
+  if (evidence === "own" || evidence === "other") return row.hasStages === false ? "unknown" : evidence;
+  // A native aggregate on this structure is independent of the filtered view.
+  // It conveys presence, not the identity or class of a pupil or teacher.
+  if (row.hasStages === true) return "associated";
+  if (row.hasStages === false) return "none";
   return scope?.complete === true && (evidence === "none" || evidence === undefined)
     ? "none" : "unknown";
 }
 
 const priority = (entry) => entry.fusion ? 0
   : entry.stage === "own" ? 1
-  : entry.stage === "other" ? 2
+  : (entry.stage === "other" || entry.stage === "associated") ? 2
   : entry.alerts.includes("serious") ? 3 : 4;
 
 const anomalyRank = (entry) => entry.alerts.includes("serious") ? 0
@@ -150,7 +153,7 @@ export function makeDashboard(rows, { stageScope = null } = {}) {
 
   const entries = ordinary.map(row => {
     const gps = gpsState(row);
-    const stage = stageState(row.id, stageScope);
+    const stage = stageState(row, stageScope);
     const peers = bySite.get(siteKey(row)) ?? [];
     const serious = peers.some(peer => preliminaryMatch(row, peer)?.kind === "serious");
     const alerts = [
@@ -172,9 +175,11 @@ export function makeDashboard(rows, { stageScope = null } = {}) {
     unresolvedFusion,
     // These flags describe visibility, not inferred permissions or counts.
     stageScopeKnown: stageScope?.complete === true,
+    stageEvidenceAvailable: rows.length > 0 && rows.every(row => typeof row.hasStages === "boolean"),
     confirmationAvailable: rows.length > 0 && rows.every(row => typeof row.gpsConfirmed === "boolean"),
     fusionAvailable: rows.length > 0 && rows.every(row => row.fusionTarget === 0 || idIsValid(row.fusionTarget)),
     matches: (id) => byId.has(id) ? matchesFor(byId.get(id), ordinary) : [],
+    matchesDraft: row => byId.has(row.id) ? matchesFor(row, ordinary) : [],
   };
 }
 
@@ -189,6 +194,8 @@ export function filterDashboard(dashboard, { query = "", filter = "work" } = {})
       case "work": return tokens.length > 0 || entry.work;
       case "all": return true;
       case "pending": return row.status === STATUS.PENDING;
+      case "with-stages": return ["own", "other", "associated"].includes(entry.stage);
+      case "without-stages": return entry.stage === "none";
       case "gps": return row.status !== STATUS.REFUSED && entry.alerts.includes("gps");
       case "serious": return entry.alerts.includes("serious");
       case "fusion": return entry.fusion;
@@ -197,3 +204,4 @@ export function filterDashboard(dashboard, { query = "", filter = "work" } = {})
     }
   });
 }
+

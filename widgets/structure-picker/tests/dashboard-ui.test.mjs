@@ -32,7 +32,8 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
   const get = id => elements.get(id);
   get("filter").value = "work";
   get("detail-view").hidden = true;
-  let callback, opts, ready;
+  let callback, opts, ready, allowDiscard = false, prompts = 0;
+  globalThis.confirm = () => { prompts++; return allowDiscard; };
   globalThis.document = {
     getElementById: get,
     createElement: tag => new Element(tag),
@@ -46,8 +47,8 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     await import("../dashboard-app.js");
     assert.equal(ready.requiredAccess, "read table");
     assert.deepEqual(opts, { format: "rows", includeColumns: "shown", expandRefs: false, keepEncoded: true });
-    const mappings = { Nom_usuel: "name", Adresse: "address", Statut: "status", Latitude: "lat", Longitude: "lon", GPS_Confirme: "gps", Fusion_vers: "fusion" };
-    const base = { name: "Atelier Boréal", address: "12 rue des Lilas 44000 Nantes", status: "à vérifier", lat: 47.2, lon: -1.55, gps: true, fusion: 0 };
+    const mappings = { Nom_usuel: "name", Adresse: "address", Statut: "status", Latitude: "lat", Longitude: "lon", GPS_Confirme: "gps", Fusion_vers: "fusion", A_des_stages: "stage", Telephone: "phone" };
+    const base = { name: "Atelier Boréal", address: "12 rue des Lilas 44000 Nantes", status: "à vérifier", lat: 47.2, lon: -1.55, gps: true, fusion: 0, stage: true, phone: "" };
     const records = [
       { ...base, id: 1 }, { ...base, id: 2 },
       { ...base, id: 3, name: "Ferme <script>fiction</script>", status: "refusé" },
@@ -56,7 +57,7 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     callback(records, mappings);
     const buttons = () => get("results").querySelectorAll("button");
     assert.equal(buttons().length, 2);
-    assert.match(get("scope").textContent, /rattachements aux stages non établis/);
+    assert.match(get("scope").textContent, /classe personnelle non déterminée/);
     get("query").value = "boreal";
     get("query").events.input();
     buttons()[0].events.click();
@@ -64,9 +65,37 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     assert.equal(get("detail-view").hidden, false);
     assert.equal(get("detail-name").textContent, "Atelier Boréal");
     assert.equal(document.activeElement, get("detail-name"));
+    get("start-draft").events.click();
+    assert.equal(get("draft-panel").hidden, false);
+    const addr = get("draft-fields").querySelectorAll("input").find(field => field.dataset.field === "address");
+    addr.value = "14 rue des Lilas 44000 Nantes";
+    addr.events.input();
+    assert.match(get("draft-status").textContent, /1 champ modifié/);
+    assert.match(get("draft-status").textContent, /localisation devra être réexaminée/);
+    // A refresh never overwrites the human's input.
+    callback(records.map(r => r.id === 1 ? { ...r, address: "16 rue des Lilas 44000 Nantes" } : r), mappings);
+    assert.equal(addr.value, "14 rue des Lilas 44000 Nantes");
+    assert.match(get("draft-status").textContent, /fiche a changé/);
     get("back").events.click();
+    assert.equal(prompts, 1);
+    assert.equal(get("detail-view").hidden, false);
+    assert.equal(get("draft-panel").hidden, false);
+    allowDiscard = true;
+    get("back").events.click();
+    assert.equal(prompts, 2);
+    assert.equal(get("draft-panel").hidden, true);
     assert.equal(get("query").value, "boreal");
     assert.equal(get("list-view").hidden, false);
+    buttons()[0].events.click();
+    get("start-draft").events.click();
+    const phone = get("draft-fields").querySelectorAll("input").find(field => field.dataset.field === "phone");
+    phone.value = "02 00 00 00 00";
+    phone.events.input();
+    callback(records.map(r => r.id === 1 ? { ...r, phone: ["C"] } : r), mappings);
+    assert.equal(get("draft-panel").hidden, true);
+    assert.equal(get("draft-fields").childElementCount, 0);
+    assert.match(get("connection").textContent, /champs ne sont plus accessibles/);
+    get("back").events.click();
     get("query").value = "fiction";
     get("query").events.input();
     assert.equal(buttons().length, 1);
@@ -83,5 +112,7 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
   } finally {
     delete globalThis.document;
     delete globalThis.grist;
+    delete globalThis.confirm;
   }
 });
+

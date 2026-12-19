@@ -28,6 +28,8 @@
             <option value="work">À traiter / recherche libre</option>
             <option value="all">Toutes les fiches ordinaires</option>
             <option value="pending">À vérifier</option>
+            <option value="with-stages">Avec stage associé</option>
+            <option value="without-stages">Sans stage associé</option>
             <option value="serious">Rapprochements sérieux préliminaires</option>
             <option value="gps">GPS à contrôler</option>
             <option value="fusion">Fusions en cours visibles</option>
@@ -44,9 +46,17 @@
       <h2 id="detail-name" tabindex="-1"></h2>
       <p id="detail-address"></p>
       <dl id="detail-fields"></dl>
+      <button type="button" class="gw-button gw-button--primary" id="start-draft" hidden>Préparer des corrections</button>
+      <section id="draft-panel" hidden aria-label="Brouillon de correction">
+        <h3>Brouillon de correction</h3>
+        <p class="notice">Modifications temporaires, non enregistrables dans cette version.</p>
+        <div id="draft-fields" class="draft-fields"></div>
+        <p id="draft-status" role="status" aria-live="polite"></p>
+        <button type="button" id="discard-draft" class="gw-button gw-button--secondary">Abandonner le brouillon</button>
+      </section>
       <section>
         <h3>Rapprochements dans les fiches visibles</h3>
-        <p class="notice">Indices préliminaires, jamais une décision d’identité. Le répertoire complet n’est pas garanti.</p>
+        <p class="notice">Indices préliminaires, jamais une décision d’identité. Ils sont recalculés sur les valeurs du brouillon, s’il est ouvert. Le répertoire complet n’est pas garanti.</p>
         <ul class="structures" id="matches"></ul>
       </section>
     </section>
@@ -54,3 +64,4 @@
   <script type="module" src="dashboard-app.js"></script>
 </body>
 </html>
+

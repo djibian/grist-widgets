@@ -101,6 +101,7 @@ test("projection does not carry unauthorized or irrelevant data and preserves un
   assert.deepEqual(projected, {
     id: 5, name: "Lieu", address: "", status: STATUS.VALIDATED, identifier: "", legalName: "",
     latitude: 47, longitude: undefined, gpsConfirmed: null, fusionTarget: null,
+    hasStages: null, phone: "", email: "", website: "", draftFields: ["name"],
   });
   assert.equal(gpsState(projected), "unknown");
   assert.equal(Object.hasOwn(projected, "secret"), false);
@@ -114,4 +115,38 @@ test("sorting is deterministic independent of input order and list has unique id
   const actual = ids(filterDashboard(makeDashboard(rows)));
   assert.deepEqual(actual, [1, 2, 3]);
   assert.deepEqual(ids(filterDashboard(makeDashboard([...rows].reverse()))), actual);
+});
+
+
+test("native aggregate sorts associated structures first without inventing personal class", () => {
+  const d = makeDashboard([
+    row(1, { name: "Abeille", hasStages: false }),
+    row(2, { name: "Zèbre", hasStages: true }),
+    row(3, { name: "Bambou", hasStages: null }),
+  ]);
+  assert.deepEqual(ids(filterDashboard(d)), [2, 1, 3]);
+  assert.equal(d.entries[0].stage, "associated");
+  assert.deepEqual(ids(filterDashboard(d, { filter: "with-stages" })), [2]);
+  assert.deepEqual(ids(filterDashboard(d, { filter: "without-stages" })), [1]);
+  assert.equal(d.stageEvidenceAvailable, false);
+  assert.equal(d.stageScopeKnown, false);
+});
+
+test("mapped native aggregate is strictly boolean; only expected typed fusion refs are used", () => {
+  const mappings = { Nom_usuel: "N", Adresse: "A", Statut: "S", A_des_stages: "H", Fusion_vers: "F", Telephone: "T" };
+  const common = { N: "Lieu", A: "", S: "à vérifier" };
+  const [yes, no, unknown] = projectDashboardRecords([
+    { ...common, id: 1, H: true, F: ["R", "Structures_de_stage", 0], T: "" },
+    { ...common, id: 2, H: false, F: ["R", "Structures_de_stage", 2], T: ["C"] },
+    { ...common, id: 3, H: 1, F: ["R", "Enseignants", 2] },
+  ], mappings);
+  assert.equal(yes.hasStages, true);
+  assert.equal(no.hasStages, false);
+  assert.equal(unknown.hasStages, null);
+  assert.equal(yes.fusionTarget, 0);
+  assert.equal(no.fusionTarget, 2);
+  assert.equal(unknown.fusionTarget, null);
+  assert(yes.draftFields.includes("phone"));
+  assert(!no.draftFields.includes("phone"));
+  assert(!unknown.draftFields.includes("phone"));
 });
