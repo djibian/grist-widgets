@@ -103,11 +103,14 @@ export async function fetchOfficialRequest(request, {
   localIdentifiers = new Set(),
   limit,
   allowSiegeFallback = false,
+  preserveSiteVariants = false,
+  departments,
+  useSnapshot = true,
   timeoutMs = 6500,
   onEvent,
 } = {}) {
   if (!request?.url) throw new Error("Requête Annuaire invalide.");
-  const snapshot = new URL(request.url).hostname === "recherche-entreprises.api.gouv.fr" ? await boundedSource("annuaire:snapshot", child => readOfficialSnapshot(request, {fetchImpl, signal:child}), {signal, timeoutMs:600}).catch(error => { if (signal?.aborted) throw error; return null; }) : null;
+  const snapshot = useSnapshot && new URL(request.url).hostname === "recherche-entreprises.api.gouv.fr" ? await boundedSource("annuaire:snapshot", child => readOfficialSnapshot(request, {fetchImpl, signal:child}), {signal, timeoutMs:600}).catch(error => { if (signal?.aborted) throw error; return null; }) : null;
   if (snapshot) return snapshot;
   const cached = readCache(request, cacheTtlMs);
   if (cached) {
@@ -145,9 +148,11 @@ export async function fetchOfficialRequest(request, {
     if (requestSignal.aborted) throw abortError();
     const extracted = extractOfficialCandidates(payload, {
       localIdentifiers,
+      departments,
       limit: limit ?? (allowSiegeFallback ? EXTERNAL_LIMIT : undefined),
       requestedSiret: request.requestedSiret ?? "",
       allowSiegeFallback,
+      preserveSiteVariants,
       page: request.page ?? 1,
       perPage: request.perPage ?? 25,
       matchingLimit: request.matchingLimit ?? 100,

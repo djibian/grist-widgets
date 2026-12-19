@@ -279,6 +279,7 @@ export function extractOfficialCandidates(payload, {
   departments = getActiveDepartments(),
   requestedSiret = "",
   allowSiegeFallback = false,
+  preserveSiteVariants = false,
   page = 1,
   perPage = 25,
   matchingLimit = 100,
@@ -295,12 +296,13 @@ export function extractOfficialCandidates(payload, {
       const candidate = candidateFrom(unit, establishment, departments);
       if (!candidate) continue;
       const siret = normalizeIdentifier(candidate.siret);
-      if (!siret || seenSirets.has(siret) || candidateIsAlreadyLocal(candidate, localIdentifiers)) continue;
+      const siteKey = preserveSiteVariants ? JSON.stringify([siret, normalize(candidate.adresse), candidate.codePostal, normalize(candidate.commune)]) : siret;
+      if (!siret || seenSirets.has(siteKey) || candidateIsAlreadyLocal(candidate, localIdentifiers)) continue;
       if (candidates.length >= limit) {
         candidateLimitHit = true;
         break;
       }
-      seenSirets.add(siret);
+      seenSirets.add(siteKey);
       candidates.push(candidate);
     }
     if (candidateLimitHit) break;
@@ -434,3 +436,4 @@ export function buildOfficialNearbySearchRequest({
   const url = `https://recherche-entreprises.api.gouv.fr/near_point?${params.toString()}`;
   return freezeRequest({ kind: "nearby", latitude: lat, longitude: lon, radius: distance, page, perPage, matchingLimit, url });
 }
+

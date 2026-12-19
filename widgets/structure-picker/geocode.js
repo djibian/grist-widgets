@@ -38,8 +38,8 @@ export function geocodeResultsFromPayload(payload, limit = 5) {
     .slice(0, limit);
 }
 
-export async function geocodeAddress(address, { signal, limit = 5 } = {}) {
-  const response = await fetch(buildGeocodeUrl(address, { limit }), {
+export async function geocodeAddress(address, { signal, limit = 5, fetchImpl = fetch } = {}) {
+  const response = await fetchImpl(buildGeocodeUrl(address, { limit }), {
     method: "GET",
     headers: { Accept: "application/json" },
     signal,
@@ -47,3 +47,4 @@ export async function geocodeAddress(address, { signal, limit = 5 } = {}) {
   if (!response.ok) throw new Error(`Géocodage indisponible (HTTP ${response.status}).`);
   return geocodeResultsFromPayload(await response.json(), limit);
 }
+
