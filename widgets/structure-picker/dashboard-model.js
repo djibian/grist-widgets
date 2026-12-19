@@ -101,12 +101,12 @@ function matchesFor(row, rows) {
 // Do not use partial/filtered Grist views to claim absence of stages.
 // Positive, authorized scope evidence may be provided by a future reader.
 // "none" is only accepted alongside qualified completeness.
-function stageState(row, scope) {
+function stageState(row, scope, personalMode) {
   const evidence = scope?.byStructure?.get(row.id);
   if (evidence === "own" || evidence === "other") return row.hasStages === false ? "unknown" : evidence;
   // Positive-only native signal: other values (including censorship) do not
   // establish a negative personal relation. Global presence must agree.
-  if (row.ownStage === true) return row.hasStages === true ? "own" : "unknown";
+  if (personalMode === true && row.ownStage === true) return row.hasStages === true ? "own" : "unknown";
   // A native aggregate on this structure is independent of the filtered view.
   // It conveys presence, not the identity or class of a pupil or teacher.
   if (row.hasStages === true) return "associated";
@@ -127,7 +127,7 @@ const sortEntries = (a, b) => priority(a) - priority(b) ||
   anomalyRank(a) - anomalyRank(b) ||
   collator.compare(a.row.name, b.row.name) || a.row.id - b.row.id;
 
-export function makeDashboard(rows, { stageScope = null } = {}) {
+export function makeDashboard(rows, { stageScope = null, personalMode = false } = {}) {
   const byId = new Map();
   for (const row of rows) {
     if (!idIsValid(row.id) || byId.has(row.id)) throw new Error("Identifiants de structures invalides ou dupliqués.");
@@ -156,7 +156,7 @@ export function makeDashboard(rows, { stageScope = null } = {}) {
 
   const entries = ordinary.map(row => {
     const gps = gpsState(row);
-    const stage = stageState(row, stageScope);
+    const stage = stageState(row, stageScope, personalMode);
     const peers = bySite.get(siteKey(row)) ?? [];
     const serious = peers.some(peer => preliminaryMatch(row, peer)?.kind === "serious");
     const alerts = [
@@ -178,7 +178,7 @@ export function makeDashboard(rows, { stageScope = null } = {}) {
     unresolvedFusion,
     // These flags describe visibility, not inferred permissions or counts.
     stageScopeKnown: stageScope?.complete === true,
-    ownStageEvidenceAvailable: rows.some(row => row.ownStage === true && row.hasStages === true),
+    ownStageEvidenceAvailable: personalMode === true && rows.some(row => row.ownStage === true && row.hasStages === true),
     stageEvidenceAvailable: rows.length > 0 && rows.every(row => typeof row.hasStages === "boolean"),
     confirmationAvailable: rows.length > 0 && rows.every(row => typeof row.gpsConfirmed === "boolean"),
     fusionAvailable: rows.length > 0 && rows.every(row => row.fusionTarget === 0 || idIsValid(row.fusionTarget)),

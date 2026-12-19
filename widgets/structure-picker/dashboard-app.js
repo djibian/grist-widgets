@@ -1,4 +1,5 @@
 import { filterDashboard, makeDashboard } from "./dashboard-model.js";
+import { readAssistantContext } from "./dashboard-context.js";
 import { createInvestigator } from "./dashboard-investigation.js";
 import { DASHBOARD_COLUMNS, projectDashboardRecords } from "./dashboard-reader.js";
 import { TEXT_FIELDS, mayDraft, createDraft, editDraft, draftDirty, draftChanges,
@@ -281,9 +282,9 @@ function goBack(force = false) {
   (button || ui.query).focus();
 }
 
-function renderSnapshot(records, mappings) {
+function renderSnapshot(records, mappings, context = "unknown") {
   try {
-    dashboard = makeDashboard(projectDashboardRecords(records, mappings));
+    dashboard = makeDashboard(projectDashboardRecords(records, mappings), { personalMode: context === "pp" });
   } catch (error) {
     dashboard = null;
     clearDraft();
@@ -304,6 +305,7 @@ function renderSnapshot(records, mappings) {
   const limits = ["Vue accessible uniquement : complétude du répertoire non établie."];
   if (!dashboard.stageEvidenceAvailable) limits.push("Rattachements aux stages non établis pour une partie des fiches ou colonne non associée.");
   else if (dashboard.ownStageEvidenceAvailable) limits.push("Priorité aux stages de ma classe signalés par Grist, puis aux autres stages associés.");
+  else if (context === "global") limits.push("Vue globale : priorité aux structures avec stage.");
   else limits.push("Priorité aux structures avec stage ; classe personnelle non déterminée.");
   if (!dashboard.confirmationAvailable) limits.push("La confirmation GPS native n’est pas intégralement disponible.");
   if (!dashboard.fusionAvailable || dashboard.unresolvedFusion) limits.push("L’état des fusions n’est pas intégralement observable.");
@@ -326,6 +328,20 @@ function renderSnapshot(records, mappings) {
   }
 }
 
+let snapshotGeneration = 0;
+function receiveSnapshot(records, mappings) {
+  const generation = ++snapshotGeneration;
+  // Always render conservatively first; the previous context is not reused
+  // across a new native snapshot. No full-access requirement for global mode.
+  renderSnapshot(records, mappings);
+  if (!dashboard || mappings?.Stage_de_ma_classe !== "Stage_de_ma_classe") return;
+  readAssistantContext(grist.docApi).then(context => {
+    if (generation === snapshotGeneration && context !== "unknown") {
+      renderSnapshot(records, mappings, context);
+    }
+  });
+}
+
 ui.query.addEventListener("input", renderList);
 ui.filter.addEventListener("change", renderList);
 ui.back.addEventListener("click", () => goBack());
@@ -346,6 +362,6 @@ if (typeof grist === "undefined") {
   ui.connection.textContent = "Ouvrez cette prévisualisation dans un widget Grist et associez les colonnes.";
 } else {
   grist.ready({ requiredAccess: "read table", columns: DASHBOARD_COLUMNS });
-  grist.onRecords(renderSnapshot, { format: "rows", includeColumns: "shown", expandRefs: false, keepEncoded: true });
+  grist.onRecords(receiveSnapshot, { format: "rows", includeColumns: "shown", expandRefs: false, keepEncoded: true });
 }
 

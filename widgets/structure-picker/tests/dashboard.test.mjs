@@ -158,13 +158,17 @@ test("personal stage evidence is positive-only with global presence and survives
     .map(([H, M], i) => ({ id: i + 1, N: names[i], A: "", S: "à vérifier", H, Stage_de_ma_classe: M }));
   const rows = projectDashboardRecords(records, mappings);
   assert.deepEqual(rows.map(row => row.ownStage), [true, null, null, true, true, null]);
-  const d = makeDashboard(rows);
+  const d = makeDashboard(rows, { personalMode: true });
   assert.equal(d.entries[0].row.id, 1);
   assert.deepEqual(ids(filterDashboard(d, { filter: "own-stages" })), [1]);
   assert.equal(d.entries.find(entry => entry.row.id === 2).stage, "associated");
   assert.equal(d.entries.find(entry => entry.row.id === 4).stage, "unknown");
   assert.equal(d.entries.find(entry => entry.row.id === 5).stage, "unknown");
   assert.equal(d.ownStageEvidenceAvailable, true);
+  const global = makeDashboard(rows);
+  assert.equal(global.ownStageEvidenceAvailable, false);
+  assert.deepEqual(ids(filterDashboard(global, { filter: "own-stages" })), []);
+  assert.equal(global.entries.find(entry => entry.row.id === 1).stage, "associated");
   assert.equal(makeDashboard(projectDashboardRecords(records, { ...mappings, Stage_de_ma_classe: undefined })).ownStageEvidenceAvailable, false);
   assert.equal(makeDashboard(projectDashboardRecords(records.map(record => ({ ...record, Wrong: true })), { ...mappings, Stage_de_ma_classe: "Wrong" })).ownStageEvidenceAvailable, false);
 });

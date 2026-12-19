@@ -130,6 +130,42 @@ test("read-only application: filter, detail, refused, refresh and config loss", 
     assert.equal(get("query").disabled, true);
     assert.equal(get("results").childElementCount, 0);
     assert.match(get("connection").textContent, /Configuration/);
+    // Owner keeps the mapping and sees all underlying Bool values, but
+    // receives GLOBAL context; only a PP context may activate personal tags.
+    get("query").value = "";
+    get("filter").value = "own-stages";
+    const ownMappings = { ...mappings, Stage_de_ma_classe: "Stage_de_ma_classe" };
+    const ownRecords = records.map(record => ({ ...record, Stage_de_ma_classe: true }));
+    let context = { id: [1, 2], Mode: ["GLOBAL", "PP"] };
+    globalThis.grist.docApi = { fetchTable: async table => {
+      assert.equal(table, "Verrou_assistant_structures");
+      return context;
+    } };
+    callback(ownRecords, ownMappings);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(buttons().length, 0);
+    assert.match(get("scope").textContent, /Vue globale/);
+    context = { id: [2], Mode: ["PP"] };
+    callback(ownRecords.slice(0, 2).map((record, i) => ({
+      ...record, Stage_de_ma_classe: i === 0 ? true : ["C"],
+    })), ownMappings);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(buttons().length, 1);
+    assert.equal(buttons()[0].dataset.rowId, "1");
+    assert.match(get("scope").textContent, /Priorité aux stages de ma classe/);
+    // An obsolete PP response cannot reactivate personal scope after a
+    // newer snapshot with missing mappings.
+    let resolveMode;
+    globalThis.grist.docApi.fetchTable = () => new Promise(resolve => { resolveMode = resolve; });
+    callback(ownRecords, ownMappings);
+    assert.equal(buttons().length, 0);
+    await new Promise(resolve => setImmediate(resolve));
+    callback(records, mappings);
+    resolveMode({ id: [2], Mode: ["PP"] });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(buttons().length, 0);
+    assert.match(get("scope").textContent, /classe personnelle non déterminée/);
+
   } finally {
     delete globalThis.document;
     delete globalThis.grist;

@@ -65,3 +65,20 @@ Sur « Préparer des corrections », une première phase automatique est lancée
 - L'élargissement adaptatif, les questions discriminantes, les sources sectorielles, les propositions juridiques et contacts contextualisées, la carte de confirmation et les commandes natives restent des chantiers ultérieurs. Aucun effet sur le widget d'affectation à ce stade. Q2–Q4 non qualifiées.
 
 Tests locaux : `node --test widgets/structure-picker/tests/dashboard*.test.mjs` (22 tests, inclut DOM simulé, sources simulées, conflit, annulation, timeout, cache, origine). Les sources live et les ACL/mappings en session PP n'ont pas été qualifiés par ces tests.
+
+## Correctif incrément 3 — le verrou de page et le contexte de session
+
+**Le test réel d'Emmanuel a invalidé la règle refusant R au propriétaire** : Grist supprime alors le mapping (et Gia ne peut plus accéder aux métadonnées censurées). La page Assistant structures contient par ailleurs le widget masqué 69 de la table Verrou, également utilisé par dix autres pages. Il ne faut pas élargir les droits sur Verrou. Les instructions ci-dessous remplacent les étapes 1–4 du signal personnel ci-dessus. La colonne calculée existante reste inchangée.
+
+1. Remplacer la condition -R de la colonne `Stage_de_ma_classe` par `user.Access != OWNER and not (user.Personnel.Acces_Stages_Actif and user.Personnel.Est_PP and user.Personnel.id in rec.PP_autorises)`. C'est une règle négative de colonne uniquement, pas de nouveau droit sur les autres colonnes. Le propriétaire conserve le mapping exact ; le Bool n'est jamais interprété comme personnel dans le mode global.
+2. Sur la seule page Assistant structures, créer un widget technique de table **Verrou_assistant_structures** (ID exact), sans créer de nouvelle page de navigation. Colonne **Mode** Text, deux seules lignes : **GLOBAL**, **PP**. Pas d'autre donnée. Conserver Verrou intact et remplacer uniquement le widget masqué 69 par ce nouveau widget masqué/réduit. Ne pas supprimer la table Verrou.
+3. Dans les règles de la nouvelle table, de haut en bas :
+   - `user.Access == OWNER`: +R+U+C+D.
+   - `not (user.Personnel.Acces_Stages_Actif and (user.Personnel.Est_PP or user.Personnel.Acces_Direction))`: -R-U-C-D.
+   - `user.Personnel.Est_PP and rec.Mode == "PP"`: +R-U-C-D.
+   - `user.Personnel.Acces_Direction and not user.Personnel.Est_PP and rec.Mode == "GLOBAL"`: +R-U-C-D.
+   - Everyone Else : -R-U-C-D.
+   La dernière règle doit rester un refus, même si la table est technique. Le propriétaire voit les deux lignes, PP actif uniquement PP (y compris direction également PP), direction active non PP uniquement GLOBAL, autres aucune table. Pas d'accès supplémentaire aux données métier. Vérifier la visibilité réelle de la page pour chaque profil, et celle des autres pages restées verrouillées.
+4. Associer de nouveau la colonne Stage de ma classe au widget ; maintenir le niveau d'accès full déjà configuré dans dev3 (la preview continue à fonctionner en read table avec priorité globale si le contexte n'est pas accessible). L'appel Grist lit uniquement la table technique dédiée et n'accède à aucune identité, aucun LinkKey ni aucune autre table. Une réponse contenant les deux modes est globale ; seule une réponse valide contenant uniquement PP active le signal positif. Table absente, résultat censuré, erreur ou délai dépassé => pas de priorité personnelle. Pas de nouvelle écriture. Ce contexte ne constitue pas un contrôle d'autorisation d'écriture. La preuve réelle des ACL/mapping et de la page demeure une qualification opérateur, avant reproduction en production.
+
+Tests ciblés : rôle GLOBAL propriétaire sans faux marquage, contexte PP et censure, absence/mauvais format/timeout, ancien résultat PP ignoré lors d'un nouvel instantané, aucun appel de lecture des tables métier supplémentaires.
